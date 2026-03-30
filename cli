@@ -1,0 +1,119 @@
+#!/bin/bash
+set -euo pipefail
+
+SERVICE_LABEL="co.nilleb.voice-tts"
+PLIST="$HOME/Library/LaunchAgents/$SERVICE_LABEL.plist"
+WORK_DIR="$(cd "$(dirname "$0")" && pwd)"
+UV_BIN="$(which uv)"
+GUI_DOMAIN="gui/$(id -u)"
+LOG_OUT="/tmp/voice-tts.log"
+LOG_ERR="/tmp/voice-tts.err"
+PORT=4444
+
+write_plist() {
+    cat > "$PLIST" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>$SERVICE_LABEL</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>$UV_BIN</string>
+        <string>run</string>
+        <string>voice.py</string>
+        <string>serve</string>
+    </array>
+    <key>WorkingDirectory</key>
+    <string>$WORK_DIR</string>
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <true/>
+    <key>StandardOutPath</key>
+    <string>$LOG_OUT</string>
+    <key>StandardErrorPath</key>
+    <string>$LOG_ERR</string>
+</dict>
+</plist>
+EOF
+}
+
+cmd_install() {
+    echo "Installing $SERVICE_LABEL..."
+    write_plist
+    launchctl bootout "$GUI_DOMAIN/$SERVICE_LABEL" 2>/dev/null || true
+    launchctl bootstrap "$GUI_DOMAIN" "$PLIST"
+    echo "Installed and started. Listening on port $PORT."
+}
+
+cmd_uninstall() {
+    echo "Uninstalling $SERVICE_LABEL..."
+    launchctl bootout "$GUI_DOMAIN/$SERVICE_LABEL" 2>/dev/null || true
+    rm -f "$PLIST"
+    echo "Uninstalled."
+}
+
+cmd_start() {
+    launchctl kickstart -k "$GUI_DOMAIN/$SERVICE_LABEL"
+    echo "Started."
+}
+
+cmd_stop() {
+    launchctl kill SIGTERM "$GUI_DOMAIN/$SERVICE_LABEL" 2>/dev/null || true
+    echo "Stopped."
+}
+
+cmd_restart() {
+    cmd_stop
+    cmd_start
+}
+
+cmd_status() {
+    if ! launchctl print "$GUI_DOMAIN/$SERVICE_LABEL" &>/dev/null; then
+        echo "Service is not installed."
+        return 1
+    fi
+
+    state=$(launchctl print "$GUI_DOMAIN/$SERVICE_LABEL" 2>/dev/null | grep -E "^\s+state" | awk '{print $3}')
+    pid=$(lsof -ti :$PORT 2>/dev/null || true)
+
+    echo "Service: $SERVICE_LABEL"
+    echo "State:   ${state:-unknown}"
+    if [ -n "$pid" ]; then
+        echo "PID:     $pid (port $PORT)"
+    else
+        echo "PID:     not listening on port $PORT"
+    fi
+    echo "Logs:    $LOG_OUT"
+    echo "Errors:  $LOG_ERR"
+}
+
+cmd_logs() {
+    tail -f "$LOG_OUT" "$LOG_ERR"
+}
+
+cmd_help() {
+    echo "Usage: $0 <command>"
+    echo ""
+    echo "Commands:"
+    echo "  install     Install and start the service"
+    echo "  uninstall   Stop and remove the service"
+    echo "  start       Start the service"
+    echo "  stop        Stop the service"
+    echo "  restart     Restart the service"
+    echo "  status      Show service status"
+    echo "  logs        Tail service logs"
+}
+
+case "${1:-help}" in
+    install)   cmd_install ;;
+    uninstall) cmd_uninstall ;;
+    start)     cmd_start ;;
+    stop)      cmd_stop ;;
+    restart)   cmd_restart ;;
+    status)    cmd_status ;;
+    logs)      cmd_logs ;;
+    *)         cmd_help ;;
+esac

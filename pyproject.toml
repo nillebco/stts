@@ -1,0 +1,14 @@
+[project]
+name = "voxtral-tts"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "mlx-audio[stt] @ git+https://github.com/Blaizzy/mlx-audio.git",
+    "fastapi>=0.115",
+    "uvicorn>=0.34",
+    "python-multipart>=0.0.20",
+    "misaki[en]>=0.9.4",
+    "num2words>=0.5.14",
+]
